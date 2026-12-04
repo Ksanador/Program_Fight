@@ -622,16 +622,16 @@ class MyGame(arcade.Window):
             return
 
         # Поворот щита
-        if symbol == arcade.key.LEFT:
+        if symbol == arcade.key.LEFT or symbol == arcade.key.A:
             self.player.set_direction("left")
 
-        elif symbol == arcade.key.RIGHT:
+        elif symbol == arcade.key.RIGHT or symbol == arcade.key.D:
             self.player.set_direction("right")
 
-        elif symbol == arcade.key.UP:
+        elif symbol == arcade.key.UP or symbol == arcade.key.W:
             self.player.set_direction("up")
 
-        elif symbol == arcade.key.DOWN:
+        elif symbol == arcade.key.DOWN or symbol == arcade.key.S:
             self.player.set_direction("down")
 
         # Запуск следующей цепочки
