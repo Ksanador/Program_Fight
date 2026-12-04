@@ -1,6 +1,6 @@
 import arcade
-import math
-import random
+import json
+import os
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -12,6 +12,8 @@ CENTER_Y = SCREEN_HEIGHT / 2
 PLAYER_HP = 100
 ATTACK_SPEED = 300
 ATTACK_SCALE = 0.15
+
+ATTACKS_FILE = os.path.join("direct", "attacks.json")
 
 # Углы щита
 ATTACK_TO_ANGLE = {
@@ -141,6 +143,16 @@ class MyGame(arcade.Window):
 
         self.game_over = False
 
+        # --- цепочки атак ---
+        self.attack_chains = {}  # id -> список шагов
+        self.chain_ids = []  # упорядоченные id
+        self.chain_index = 0  # какой id сейчас играем
+
+        self.current_chain = None  # список шагов текущей цепочки
+        self.chain_step = 0  # индекс следующего шага
+        self.chain_timer = 0.0  # сколько ждать до следующей атаки
+        self.chain_active = False  # идёт ли сейчас проигрывание
+
     def setup(self):
         self.game_over = False
 
@@ -168,6 +180,107 @@ class MyGame(arcade.Window):
         )
 
         self.player_list.append(self.player)
+
+        # Загружаем цепочки атак
+        self.load_attack_chains()
+
+    # ------------------------------------------------------------------
+    # Загрузка цепочек атак
+    # ------------------------------------------------------------------
+
+    def load_attack_chains(self):
+        """Загружает цепочки атак из direct/attacks.json."""
+        self.attack_chains = {}
+        self.chain_ids = []
+        self.chain_index = 0
+        self.current_chain = None
+        self.chain_step = 0
+        self.chain_timer = 0.0
+        self.chain_active = False
+
+        if not os.path.exists(ATTACKS_FILE):
+            print(f"Файл не найден: {ATTACKS_FILE}")
+            return
+
+        with open(ATTACKS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        for chain_id, steps in data.items():
+            parsed = [self._parse_entry(s) for s in steps]
+            parsed = [p for p in parsed if p is not None]
+            if parsed:
+                self.attack_chains[chain_id] = parsed
+                self.chain_ids.append(chain_id)
+
+        # стабильный порядок id (по возрастанию, если числовые)
+        try:
+            self.chain_ids.sort(key=lambda x: int(x))
+        except (ValueError, TypeError):
+            self.chain_ids.sort()
+
+    @staticmethod
+    def _parse_entry(entry):
+        """Приводит шаг к виду (attack_type, delay)."""
+        # вариант {"type": "up", "delay": 0.5}
+        if isinstance(entry, dict):
+            attack_type = entry.get("type") or entry.get("attack")
+            delay = entry.get("delay", 0.0)
+            if attack_type in ATTACK_START:
+                return (attack_type, float(delay))
+            return None
+
+        # вариант ["up", 0.5]
+        if isinstance(entry, (list, tuple)) and len(entry) >= 1:
+            attack_type = entry[0]
+            delay = entry[1] if len(entry) > 1 else 0.0
+            if attack_type in ATTACK_START:
+                return (attack_type, float(delay))
+            return None
+
+        return None
+
+    # ------------------------------------------------------------------
+    # Проигрывание цепочки
+    # ------------------------------------------------------------------
+
+    def start_next_chain(self):
+        """Запускает следующую цепочку по кругу."""
+        if not self.chain_ids:
+            print("Нет загруженных цепочек атак.")
+            return
+
+        chain_id = self.chain_ids[self.chain_index % len(self.chain_ids)]
+        self.chain_index += 1
+
+        self.current_chain = self.attack_chains[chain_id]
+        self.chain_step = 0
+        self.chain_timer = 0.0
+        self.chain_active = True
+
+    def update_attack_chain(self, delta_time):
+        """Продвигает текущую цепочку атак."""
+        if not self.chain_active or not self.current_chain:
+            return
+
+        self.chain_timer -= delta_time
+
+        while self.chain_active and self.chain_timer <= 0.0:
+            if self.chain_step >= len(self.current_chain):
+                # цепочка закончилась — ждём следующего пробела
+                self.chain_active = False
+                self.current_chain = None
+                self.chain_step = 0
+                self.chain_timer = 0.0
+                return
+
+            attack_type, delay = self.current_chain[self.chain_step]
+            self.chain_step += 1
+            self.spawn_attack(attack_type)
+            self.chain_timer += delay
+
+    # ------------------------------------------------------------------
+    # Отрисовка / обновление
+    # ------------------------------------------------------------------
 
     def on_draw(self):
         self.clear()
@@ -215,6 +328,9 @@ class MyGame(arcade.Window):
     def on_update(self, delta_time):
         if self.game_over:
             return
+
+        # Продвигаем цепочку атак
+        self.update_attack_chain(delta_time)
 
         # Обновляем щит
         self.player.update(delta_time)
@@ -269,13 +385,11 @@ class MyGame(arcade.Window):
         elif symbol == arcade.key.DOWN:
             self.player.set_direction("down")
 
-        # Создание случайной атаки
+        # Запуск цепочки атак
         elif symbol == arcade.key.SPACE:
-            attack_type = random.choice(
-                list(ATTACK_START.keys())
-            )
-
-            self.spawn_attack(attack_type)
+            # не запускаем вторую цепочку поверх текущей
+            if not self.chain_active:
+                self.start_next_chain()
 
     def spawn_attack(self, attack_type):
         attack = Attack(
