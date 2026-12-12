@@ -1,7 +1,7 @@
 import arcade
 
 from misc import (
-    SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, HUMAN_IMAGE
+    SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE
 )
 from classlib import Player, PlayerBody, AttackManager
 from statistic import GameResult
@@ -34,10 +34,10 @@ class MyGame(arcade.Window):
         self.player_list.append(self.player_body)
         self.player_list.append(self.player)
 
-        self.human = arcade.Sprite(HUMAN_IMAGE, scale=0.2)
-        self.human.center_x = 100
-        self.human.center_y = SCREEN_HEIGHT - 100
-        self.player_list.append(self.human)
+        self.tower = arcade.Sprite(TOWER_IMAGE, scale=0.23)
+        self.tower.center_x = SCREEN_WIDTH / 2
+        self.tower.center_y = SCREEN_HEIGHT / 2
+        self.player_list.append(self.tower)
 
         self.attack_manager.reset()
 
@@ -46,14 +46,6 @@ class MyGame(arcade.Window):
 
     def on_draw(self):
         self.clear()
-
-        # Центральная область
-        arcade.draw_lbwh_rectangle_outline(
-            SCREEN_WIDTH / 2 - 30,
-            SCREEN_HEIGHT / 2 - 30,
-            60, 60,
-            arcade.color.WHITE, 4,
-        )
 
         self.player_list.draw()
         self.attack_manager.attack_list.draw()
@@ -68,7 +60,7 @@ class MyGame(arcade.Window):
         # Очки
         arcade.draw_text(
             f"SCORE: {self.score}",
-            SCREEN_WIDTH - 150, SCREEN_HEIGHT - 25,
+            SCREEN_WIDTH - 100, SCREEN_HEIGHT - 25,
             arcade.color.WHITE, 14,
         )
 
@@ -101,6 +93,9 @@ class MyGame(arcade.Window):
             return
 
         self.player.update(delta_time)
+        if self.player_body:
+            self.player_body.update_animation(delta_time)
+
         self.attack_manager.update(delta_time)
         self.check_collisions()
 

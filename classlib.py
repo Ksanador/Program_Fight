@@ -6,12 +6,13 @@ from misc import (
     ATTACK_START, ATTACK_DIRECTION,
     ATTACK_TO_ANGLE, ATTACK_TO_ROTATION,
     SHIELD_IMAGE, SHIELD_SCALE,
-    PLAYER_IMAGE, PLAYER_SCALE, PLAYER_X, PLAYER_Y,
+    PLAYER_IMAGE, PLAYER_IDLE_ANIMATION, PLAYER_SCALE, PLAYER_X, PLAYER_Y,
     PLAYER_HP, ROTATION_SPEED, ANGLE_TOLERANCE,
     SCREEN_WIDTH, SCREEN_HEIGHT,
     SPAWN_INTERVAL_START, SPAWN_INTERVAL_MIN,
     SPAWN_INTERVAL_DECREASE, SPEED_INCREASE,
     angle_difference, is_valid_number,
+    ATTACK_ANIMATION  # <-- Импортируем новую анимацию
 )
 
 
@@ -35,9 +36,23 @@ class Attack(arcade.Sprite):
         self.dir_x, self.dir_y = ATTACK_DIRECTION[attack_type]
         self.angle = ATTACK_TO_ROTATION[attack_type]
 
+        # --- Настройки анимации ---
+        self.anim_textures = ATTACK_ANIMATION
+        self.cur_texture_index = 0
+        self.anim_timer = 0.0
+        self.anim_speed = 0.1  # Секунд на кадр (10 FPS)
+
     def update(self, delta_time):
+        # Движение
         self.center_x += self.dir_x * self.speed * delta_time
         self.center_y += self.dir_y * self.speed * delta_time
+
+        # Анимация
+        self.anim_timer += delta_time
+        if self.anim_timer >= self.anim_speed:
+            self.anim_timer = 0.0
+            self.cur_texture_index = (self.cur_texture_index + 1) % len(self.anim_textures)
+            self.texture = self.anim_textures[self.cur_texture_index]
 
     def is_outside_screen(self):
         return (
@@ -53,6 +68,7 @@ class Attack(arcade.Sprite):
 # ==================================================
 
 class Player(arcade.Sprite):
+    # ... (без изменений) ...
     def __init__(self):
         super().__init__(SHIELD_IMAGE, SHIELD_SCALE)
         self.center_x = PLAYER_X
@@ -80,10 +96,22 @@ class PlayerBody(arcade.Sprite):
         self.center_y = PLAYER_Y
         self.hp = PLAYER_HP
 
+        # --- Настройки анимации ---
+        self.anim_textures = PLAYER_IDLE_ANIMATION
+        self.cur_texture_index = 0
+        self.anim_timer = 0.0
+        self.anim_speed = 0.15  # Секунд на кадр (медленная, плавная анимация)
+
     def take_damage(self, damage=1):
         self.hp = max(0, self.hp - damage)
         return self.hp <= 0
 
+    def update_animation(self, delta_time):
+        self.anim_timer += delta_time
+        if self.anim_timer >= self.anim_speed:
+            self.anim_timer = 0.0
+            self.cur_texture_index = (self.cur_texture_index + 1) % len(self.anim_textures)
+            self.texture = self.anim_textures[self.cur_texture_index]
 
 # ==================================================
 # МЕНЕДЖЕР АТАК

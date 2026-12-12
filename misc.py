@@ -16,7 +16,7 @@ PLAYER_HP = 100
 
 # Базовые настройки атак
 ATTACK_SPEED = 300              # начальная скорость
-ATTACK_SCALE = 0.15
+ATTACK_SCALE = 0.3
 
 # Спавн
 SPAWN_INTERVAL_START = 1.5      # сек между атаками в начале
@@ -25,8 +25,8 @@ SPAWN_INTERVAL_DECREASE = 0.02  # насколько уменьшается ин
 SPEED_INCREASE = 1             # насколько растёт скорость за спавн
 SPEED_RANGE = 50
 
-PLAYER_SCALE = 0.07
-SHIELD_SCALE = 0.17
+PLAYER_SCALE = 0.4
+SHIELD_SCALE = 0.2
 
 ROTATION_SPEED = 10
 ANGLE_TOLERANCE = 10
@@ -36,9 +36,22 @@ BASE_DIR = os.path.dirname(__file__)
 IMG_DIR = os.path.join(BASE_DIR, "image")
 
 PLAYER_IMAGE = os.path.join(IMG_DIR, "player.png")
+TOWER_IMAGE = os.path.join(IMG_DIR, "tower.png")
 SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
-ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_1.png")
-HUMAN_IMAGE = os.path.join(IMG_DIR, "human.png")
+ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
+
+# --- АНИМАЦИИ ---
+# Анимация игрока (idle)
+PLAYER_IDLE_ANIMATION = []
+for i in range(6):
+    texture = arcade.load_texture(f"anim/player/{i}.png")
+    PLAYER_IDLE_ANIMATION.append(texture)
+
+# Анимация атаки
+ATTACK_ANIMATION = []
+for i in range(5):
+    texture = arcade.load_texture(f"anim/attack/{i}.png")
+    ATTACK_ANIMATION.append(texture)
 
 # ==================================================
 # 2. НАПРАВЛЕНИЯ АТАК
