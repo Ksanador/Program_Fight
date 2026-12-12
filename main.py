@@ -1,9 +1,10 @@
 import arcade
 
 from misc import (
-    SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE
+    SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE,
+    PLAYER_HP,
 )
-from classlib import Player, PlayerBody, AttackManager
+from classlib import Player, PlayerBody, AttackManager, HpFire
 from statistic import GameResult
 
 
@@ -16,8 +17,10 @@ class MyGame(arcade.Window):
         self.player = None
         self.player_body = None
         self.attack_manager = AttackManager()
+        self.hp_fire_list = arcade.SpriteList()
 
         self.game_over = False
+        self.dying = False
         self.score = 0
 
         # Статистика
@@ -26,6 +29,8 @@ class MyGame(arcade.Window):
 
     def setup(self):
         self.game_over = False
+        self.dying = False
+
         self.score = 0
 
         self.player_list.clear()
@@ -41,30 +46,50 @@ class MyGame(arcade.Window):
 
         self.attack_manager.reset()
 
+        # Огоньки HP
+        self._build_hp_fires()
+
         # Загружаем прошлый результат для отображения
         self.last_result = self.db.get_result()
+
+    def _build_hp_fires(self):
+        self.hp_fire_list.clear()
+        start_x = 40
+        start_y = SCREEN_HEIGHT - 50
+        step_x = 60
+
+        for i in range(PLAYER_HP):
+            fire = HpFire(start_x + i * step_x, start_y)
+            self.hp_fire_list.append(fire)
+
+    def _update_hp_fires(self):
+        """Синхронизирует количество живых огоньков с HP, запуская сгорание."""
+        alive = [f for f in self.hp_fire_list if not f.dying]
+
+        while len(alive) > self.player_body.hp:
+            fire = alive.pop()
+            fire.start_dying()
+
+        while len(alive) < self.player_body.hp:
+            index = len(alive)
+            fire = HpFire(40 + index * 45, SCREEN_HEIGHT - 45)
+            self.hp_fire_list.append(fire)
+            alive.append(fire)
 
     def on_draw(self):
         self.clear()
 
         self.player_list.draw()
         self.attack_manager.attack_list.draw()
+        self.hp_fire_list.draw()
 
-        # HP
-        arcade.draw_text(
-            f"HP: {self.player_body.hp}",
-            10, SCREEN_HEIGHT - 25,
-            arcade.color.WHITE, 14,
-        )
 
-        # Очки
         arcade.draw_text(
             f"SCORE: {self.score}",
             SCREEN_WIDTH - 100, SCREEN_HEIGHT - 25,
             arcade.color.WHITE, 14,
         )
 
-        # Прошлый результат
         if self.last_result:
             _, prev_score, prev_hp, prev_date = self.last_result
             arcade.draw_text(
@@ -73,7 +98,6 @@ class MyGame(arcade.Window):
                 arcade.color.GRAY, 12,
             )
 
-        # Game Over
         if self.game_over:
             arcade.draw_text(
                 "GAME OVER",
@@ -92,6 +116,17 @@ class MyGame(arcade.Window):
         if self.game_over:
             return
 
+        # Пока идёт сгорание последних огоньков — обновляем только их
+        if self.dying:
+            for fire in list(self.hp_fire_list):
+                fire.update_animation(delta_time)
+
+            # Все огоньки догорели → настоящий game over
+            if len(self.hp_fire_list) == 0:
+                self.game_over = True
+                self.dying = False
+            return
+
         self.player.update(delta_time)
         if self.player_body:
             self.player_body.update_animation(delta_time)
@@ -99,22 +134,31 @@ class MyGame(arcade.Window):
         self.attack_manager.update(delta_time)
         self.check_collisions()
 
+        # Огоньки HP (idle + сгорание)
+        for fire in list(self.hp_fire_list):
+            fire.update_animation(delta_time)
+        self._update_hp_fires()
+
     def check_collisions(self):
         for attack in list(self.attack_manager.attack_list):
             # Блок щитом
             if arcade.check_for_collision(attack, self.player):
                 if self.player.can_block(attack):
                     attack.remove_from_sprite_lists()
-                    self.score += 10  # очки за блок
+                    self.score += 10
                     continue
 
             # Попадание в тело
             if arcade.check_for_collision(attack, self.player_body):
+                if self.player_body.is_invincible:
+                    attack.remove_from_sprite_lists()
+                    continue
+
                 attack.remove_from_sprite_lists()
                 is_dead = self.player_body.take_damage(1)
 
                 if is_dead:
-                    self.game_over = True
+                    self.dying = True
                     self.db.save_result(self.score, self.player_body.hp)
                     self.last_result = self.db.get_result()
                     break

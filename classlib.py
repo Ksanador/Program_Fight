@@ -12,7 +12,9 @@ from misc import (
     SPAWN_INTERVAL_START, SPAWN_INTERVAL_MIN,
     SPAWN_INTERVAL_DECREASE, SPEED_INCREASE,
     angle_difference, is_valid_number,
-    ATTACK_ANIMATION  # <-- Импортируем новую анимацию
+    ATTACK_ANIMATION,
+    HEARTS_ANIMATION,
+    HP_FIRE_DEATH_ANIMATION,
 )
 
 
@@ -40,7 +42,7 @@ class Attack(arcade.Sprite):
         self.anim_textures = ATTACK_ANIMATION
         self.cur_texture_index = 0
         self.anim_timer = 0.0
-        self.anim_speed = 0.1  # Секунд на кадр (10 FPS)
+        self.anim_speed = 0.1
 
     def update(self, delta_time):
         # Движение
@@ -56,19 +58,18 @@ class Attack(arcade.Sprite):
 
     def is_outside_screen(self):
         return (
-                self.right < 0
-                or self.left > SCREEN_WIDTH
-                or self.top < 0
-                or self.bottom > SCREEN_HEIGHT
+            self.right < 0
+            or self.left > SCREEN_WIDTH
+            or self.top < 0
+            or self.bottom > SCREEN_HEIGHT
         )
 
 
 # ==================================================
-# КЛАСС ИГРОКА
+# КЛАСС ИГРОКА (ЩИТ)
 # ==================================================
 
 class Player(arcade.Sprite):
-    # ... (без изменений) ...
     def __init__(self):
         super().__init__(SHIELD_IMAGE, SHIELD_SCALE)
         self.center_x = PLAYER_X
@@ -89,6 +90,10 @@ class Player(arcade.Sprite):
         return angle_difference(self.angle, required_angle) <= ANGLE_TOLERANCE
 
 
+# ==================================================
+# ТЕЛО ИГРОКА
+# ==================================================
+
 class PlayerBody(arcade.Sprite):
     def __init__(self):
         super().__init__(PLAYER_IMAGE, PLAYER_SCALE)
@@ -100,18 +105,99 @@ class PlayerBody(arcade.Sprite):
         self.anim_textures = PLAYER_IDLE_ANIMATION
         self.cur_texture_index = 0
         self.anim_timer = 0.0
-        self.anim_speed = 0.15  # Секунд на кадр (медленная, плавная анимация)
+        self.anim_speed = 0.15
+
+        # --- Настройки мерцания (неуязвимости) ---
+        self.is_invincible = False
+        self.invincible_timer = 0.0
+        self.blink_timer = 0.0
 
     def take_damage(self, damage=1):
+        if self.is_invincible:
+            return False
+
         self.hp = max(0, self.hp - damage)
+
+        self.is_invincible = True
+        self.invincible_timer = 1.5
+
         return self.hp <= 0
 
     def update_animation(self, delta_time):
+        if self.is_invincible:
+            self.invincible_timer -= delta_time
+            self.blink_timer += delta_time
+
+            if self.blink_timer >= 0.1:
+                self.visible = not self.visible
+                self.blink_timer = 0.0
+
+            if self.invincible_timer <= 0:
+                self.is_invincible = False
+                self.visible = True
+        else:
+            self.visible = True
+
         self.anim_timer += delta_time
         if self.anim_timer >= self.anim_speed:
             self.anim_timer = 0.0
             self.cur_texture_index = (self.cur_texture_index + 1) % len(self.anim_textures)
             self.texture = self.anim_textures[self.cur_texture_index]
+
+
+# ==================================================
+# ОГОНЁК ЗДОРОВЬЯ (HP)
+# ==================================================
+
+class HpFire(arcade.Sprite):
+    """Один огонёк здоровья: idle-анимация + анимация сгорания."""
+
+    def __init__(self, x, y):
+        super().__init__(HEARTS_ANIMATION[0], scale=0.15)
+        self.center_x = x
+        self.center_y = y
+
+        # --- Idle (живой огонь) ---
+        self.anim_textures = HEARTS_ANIMATION
+        self.cur_texture_index = random.randint(0, len(self.anim_textures) - 1)
+        self.anim_timer = 0.0
+        self.anim_speed = 0.12
+        self.texture = self.anim_textures[self.cur_texture_index]
+
+        # --- Смерть (сгорание) ---
+        self.death_textures = HP_FIRE_DEATH_ANIMATION
+        self.death_index = 0
+        self.death_timer = 0.0
+        self.death_speed = 0.10
+        self.dying = False
+
+    def update_animation(self, delta_time):
+        if self.dying:
+            self.death_timer += delta_time
+            if self.death_timer >= self.death_speed:
+                self.death_timer = 0.0
+                self.death_index += 1
+                if self.death_index >= len(self.death_textures):
+                    self.remove_from_sprite_lists()
+                    return
+                self.texture = self.death_textures[self.death_index]
+            return
+
+        # idle
+        self.anim_timer += delta_time
+        if self.anim_timer >= self.anim_speed:
+            self.anim_timer = 0.0
+            self.cur_texture_index = (self.cur_texture_index + 1) % len(self.anim_textures)
+            self.texture = self.anim_textures[self.cur_texture_index]
+
+    def start_dying(self):
+        if self.dying:
+            return
+        self.dying = True
+        self.death_index = 0
+        self.death_timer = 0.0
+        self.texture = self.death_textures[0]
+
 
 # ==================================================
 # МЕНЕДЖЕР АТАК
@@ -124,8 +210,7 @@ class AttackManager:
         self.spawn_timer = 0.0
         self.spawn_interval = SPAWN_INTERVAL_START
         self.current_speed = ATTACK_SPEED
-
-        self.difficulty = 0  # счётчик сложности
+        self.difficulty = 0
 
     def reset(self):
         self.attack_list.clear()
@@ -149,13 +234,11 @@ class AttackManager:
         if self.spawn_timer <= 0:
             self.spawn_random_attack()
 
-            # Уменьшаем интервал (но не ниже минимума)
             self.spawn_interval = max(
                 SPAWN_INTERVAL_MIN,
                 self.spawn_interval - SPAWN_INTERVAL_DECREASE
             )
 
-            # Увеличиваем скорость
             self.current_speed += SPEED_INCREASE
 
             self.spawn_timer = self.spawn_interval

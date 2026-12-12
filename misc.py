@@ -12,17 +12,17 @@ TITLE = "Hit or Shield"
 
 PLAYER_X = SCREEN_WIDTH / 2
 PLAYER_Y = SCREEN_HEIGHT / 2
-PLAYER_HP = 100
+PLAYER_HP = 4
 
 # Базовые настройки атак
-ATTACK_SPEED = 300              # начальная скорость
+ATTACK_SPEED = 300
 ATTACK_SCALE = 0.3
 
 # Спавн
-SPAWN_INTERVAL_START = 1.5      # сек между атаками в начале
-SPAWN_INTERVAL_MIN = 0.5       # минимальный интервал
-SPAWN_INTERVAL_DECREASE = 0.02  # насколько уменьшается интервал за спавн
-SPEED_INCREASE = 1             # насколько растёт скорость за спавн
+SPAWN_INTERVAL_START = 1.5
+SPAWN_INTERVAL_MIN = 0.5
+SPAWN_INTERVAL_DECREASE = 0.02
+SPEED_INCREASE = 1
 SPEED_RANGE = 50
 
 PLAYER_SCALE = 0.4
@@ -41,6 +41,19 @@ SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
 ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
 
 # --- АНИМАЦИИ ---
+
+# Анимация живого огонька HP (idle)
+HEARTS_ANIMATION = []
+for i in range(4):
+    texture = arcade.load_texture(f"anim/heart/{i}.png")
+    HEARTS_ANIMATION.append(texture)
+
+# Анимация сгорания огонька HP (3 кадра)
+HP_FIRE_DEATH_ANIMATION = []
+for i in range(3):
+    texture = arcade.load_texture(f"anim/heart/end_{i}.png")
+    HP_FIRE_DEATH_ANIMATION.append(texture)
+
 # Анимация игрока (idle)
 PLAYER_IDLE_ANIMATION = []
 for i in range(6):
