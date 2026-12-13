@@ -2,11 +2,36 @@ import arcade
 
 from misc import (
     SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE,
-    PLAYER_HP,
+    PLAYER_HP,NUMBER_IMAGE
 )
 from classlib import Player, PlayerBody, AttackManager, HpFire
 from statistic import GameResult
 
+def draw_number(score, right_x, y, scale=0.5, spacing=5):
+    """Рисует число score цифрами из NUMBER_IMAGE, выравнивая по правому краю right_x."""
+    text = str(score)
+    total_width = 0
+    for ch in text:
+        texture = NUMBER_IMAGE[int(ch)]
+        total_width += texture.width * scale
+    total_width += spacing * (len(text) - 1)
+
+    # Начинаем рисовать с левого края блока
+    x = right_x - total_width
+
+    for ch in text:
+        digit = int(ch)
+        texture = NUMBER_IMAGE[digit]
+        w = texture.width * scale
+        h = texture.height * scale
+
+        arcade.draw_texture_rect(
+            texture,
+            arcade.LBWH(x, y - h / 2, w, h),
+            angle=0,
+            alpha=255
+        )
+        x += w + spacing
 
 class MyGame(arcade.Window):
     def __init__(self):
@@ -83,13 +108,7 @@ class MyGame(arcade.Window):
         self.attack_manager.attack_list.draw()
         self.hp_fire_list.draw()
 
-
-        arcade.draw_text(
-            f"SCORE: {self.score}",
-            SCREEN_WIDTH - 100, SCREEN_HEIGHT - 25,
-            arcade.color.WHITE, 14,
-        )
-
+        draw_number(self.score, SCREEN_WIDTH - 10, SCREEN_HEIGHT - 40, scale=0.1)
         if self.last_result:
             _, prev_score, prev_hp, prev_date = self.last_result
             arcade.draw_text(

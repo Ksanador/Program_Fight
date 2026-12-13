@@ -40,6 +40,11 @@ TOWER_IMAGE = os.path.join(IMG_DIR, "tower.png")
 SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
 ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
 
+NUMBER_IMAGE = []
+for i in range(10):
+    texture = arcade.load_texture(f"image/numbers/{i}.png")
+    NUMBER_IMAGE.append(texture)
+
 # --- АНИМАЦИИ ---
 
 # Анимация живого огонька HP (idle)
