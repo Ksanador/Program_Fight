@@ -42,6 +42,20 @@ HP_FIRE_START_Y = SCREEN_HEIGHT - 50
 HP_FIRE_STEP_X = 60
 SCORE_SCALE = 0.1
 
+# Пресеты сложности
+DIFFICULTY_PRESETS = {
+    "Лёгкая": {"hp": 6, "rot_speed": 15, "atk_speed": 220, "spawn_interval": 1.8},
+    "Нормальная": {"hp": 4, "rot_speed": 10, "atk_speed": 300, "spawn_interval": 1.5},
+    "Сложная": {"hp": 2, "rot_speed": 8, "atk_speed": 420, "spawn_interval": 1.0},
+}
+
+# Доступные размеры экрана
+SCREEN_SIZES = {
+    "800x600": (800, 600),
+    "1000x800": (1000, 800)
+
+}
+
 # Пути
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 IMG_DIR = os.path.join(BASE_DIR, "image")
@@ -50,6 +64,9 @@ PLAYER_IMAGE = os.path.join(IMG_DIR, "player.png")
 TOWER_IMAGE = os.path.join(IMG_DIR, "tower.png")
 SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
 ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
+BACKGROUND_IMAGE = os.path.join(IMG_DIR, "background.png")
+
+TOWER_SCALE = 0.23
 
 NUMBER_IMAGE = []
 for i in range(10):
@@ -58,40 +75,39 @@ for i in range(10):
 
 # --- АНИМАЦИИ ---
 
-# Анимация живого огонька HP (idle)
 HEARTS_ANIMATION = []
-for i in range(4):
+for i in range(9):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "heart", f"{i}.png"))
     HEARTS_ANIMATION.append(texture)
 
-# Анимация сгорания огонька HP (3 кадра)
 HP_FIRE_DEATH_ANIMATION = []
-for i in range(3):
+for i in range(9):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "heart", f"end_{i}.png"))
     HP_FIRE_DEATH_ANIMATION.append(texture)
 
-# Анимация игрока (idle)
 PLAYER_IDLE_ANIMATION = []
 for i in range(6):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "player", f"{i}.png"))
     PLAYER_IDLE_ANIMATION.append(texture)
 
-# Анимация атаки
 ATTACK_ANIMATION = []
 for i in range(5):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "attack", f"{i}.png"))
     ATTACK_ANIMATION.append(texture)
 
+
 # ==================================================
 # 2. НАПРАВЛЕНИЯ АТАК
 # ==================================================
 
-ATTACK_START = {
-    "left": (0, PLAYER_Y),
-    "right": (SCREEN_WIDTH, PLAYER_Y),
-    "up": (PLAYER_X, SCREEN_HEIGHT),
-    "down": (PLAYER_X, 0),
-}
+def get_attack_start(width, height):
+    return {
+        "left": (0, height / 2),
+        "right": (width, height / 2),
+        "up": (width / 2, height),
+        "down": (width / 2, 0),
+    }
+
 
 ATTACK_DIRECTION = {
     "left": (1, 0),
@@ -125,7 +141,12 @@ def angle_difference(angle1, angle2):
 
 def is_valid_number(value):
     return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(value)
     )
+
+
+def get_ui_scale(width, height):
+    """Возвращает коэффициент масштабирования относительно базового разрешения."""
+    return min(width / SCREEN_WIDTH, height / SCREEN_HEIGHT)
