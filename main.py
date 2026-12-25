@@ -52,7 +52,7 @@ class SettingView(arcade.View):
         self.manager.add(self.anchor_layout)
 
     def on_show_view(self):
-        self.window.background_color = arcade.color.DARK_SLATE_GRAY
+        self.window.background_color = (13, 20, 31)
         self.window.set_mouse_visible(True)
         self.manager.enable()
 
@@ -63,7 +63,7 @@ class SettingView(arcade.View):
         title = UILabel(
             text="НАСТРОЙКИ / ПАУЗА",
             font_size=22,
-            text_color=arcade.color.WHITE,
+            text_color=(245, 185, 90),
             width=400,
             align="center",
         )
@@ -77,7 +77,7 @@ class SettingView(arcade.View):
             current_res = "1000x800"
 
         res_row = UIBoxLayout(vertical=False, space_between=10)
-        res_row.add(UILabel(text="Размер экрана:", font_size=15, text_color=arcade.color.WHITE, width=160))
+        res_row.add(UILabel(text="Размер экрана:", font_size=15, text_color=(232, 226, 202), width=160))
         self.res_dropdown = UIDropdown(
             default=current_res,
             options=list(SCREEN_SIZES.keys()),
@@ -90,7 +90,7 @@ class SettingView(arcade.View):
 
         # --- 2. Выбор сложности ---
         diff_row = UIBoxLayout(vertical=False, space_between=10)
-        diff_row.add(UILabel(text="Сложность:", font_size=15, text_color=arcade.color.WHITE, width=160))
+        diff_row.add(UILabel(text="Сложность:", font_size=15, text_color=(232, 226, 202), width=160))
         self.diff_dropdown = UIDropdown(
             default=self.game_view.difficulty_name,
             options=["Лёгкая", "Нормальная", "Сложная", "Кастомная"],
@@ -106,7 +106,7 @@ class SettingView(arcade.View):
         self.hp_label = UILabel(
             text=f"Здоровье (HP): {current_hp}",
             font_size=14,
-            text_color=arcade.color.WHITE,
+            text_color=(232, 226, 202),
             width=320,
             align="center"
         )
@@ -119,7 +119,7 @@ class SettingView(arcade.View):
         self.rot_label = UILabel(
             text=f"Скорость щита: {current_rot}",
             font_size=14,
-            text_color=arcade.color.WHITE,
+            text_color=(232, 226, 202),
             width=320,
             align="center"
         )
@@ -132,7 +132,7 @@ class SettingView(arcade.View):
         self.spd_label = UILabel(
             text=f"Скорость атак: {current_spd}",
             font_size=14,
-            text_color=arcade.color.WHITE,
+            text_color=(232, 226, 202),
             width=320,
             align="center"
         )
@@ -145,7 +145,7 @@ class SettingView(arcade.View):
         self.spawn_label = UILabel(
             text=f"Интервал спавна: {current_spawn} сек",
             font_size=14,
-            text_color=arcade.color.WHITE,
+            text_color=(232, 226, 202),
             width=320,
             align="center"
         )
@@ -214,6 +214,19 @@ class SettingView(arcade.View):
 
     def on_draw(self):
         self.clear()
+        # Панель настроек в стиле каменного меню фэнтезийной игры.
+        w, h = self.window.width, self.window.height
+        panel_w = min(560, w - 36)
+        panel_h = min(690, h - 36)
+        panel = arcade.rect.XYWH(w / 2, h / 2, panel_w, panel_h)
+        arcade.draw_rect_filled(panel, (23, 34, 48, 245))
+        arcade.draw_rect_outline(panel, (197, 104, 48), border_width=5)
+        inner = arcade.rect.XYWH(w / 2, h / 2, panel_w - 14, panel_h - 14)
+        arcade.draw_rect_outline(inner, (238, 211, 143), border_width=2)
+        # Небольшие декоративные угловые элементы.
+        for x in (w / 2 - panel_w / 2 + 14, w / 2 + panel_w / 2 - 14):
+            for y in (h / 2 - panel_h / 2 + 14, h / 2 + panel_h / 2 - 14):
+                arcade.draw_circle_filled(x, y, 4, (255, 185, 75))
         self.manager.draw()
 
     def on_key_press(self, symbol, modifiers):
@@ -247,6 +260,29 @@ class GameView(arcade.View):
 
     def on_show_view(self):
         self.window.set_mouse_visible(False)
+
+    def on_show_view(self):
+        self.window.set_mouse_visible(False)
+        w, h = self.window.width, self.window.height
+        self.window.default_camera.viewport = arcade.LBWH(0, 0, w, h)
+        self.window.default_camera.projection = arcade.LRBT(0, w, 0, h)
+        self.window.default_camera.use()
+
+    def apply_settings(self, hp, rot_speed, atk_speed, spawn_interval):
+        self.max_hp = hp
+        self.rot_speed = rot_speed
+        self.atk_speed = atk_speed
+        self.spawn_interval = spawn_interval
+
+        if self.player_body:
+            self.player_body.hp = hp
+            self._update_hp_fires()
+        if self.player:
+            self.player.rotation_speed = rot_speed
+        self.attack_manager.base_speed = atk_speed
+        self.attack_manager.current_speed = atk_speed
+        self.attack_manager.base_spawn_interval = spawn_interval
+        self.attack_manager.spawn_interval = spawn_interval
 
     def apply_window_size(self, width, height):
         cx, cy = width / 2, height / 2
