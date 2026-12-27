@@ -14,6 +14,7 @@ from misc import (
     ATTACK_ANIMATION,
     HEARTS_ANIMATION,
     HP_FIRE_DEATH_ANIMATION,
+    HP_FIRE_SPAWN_ANIMATION,
     ATTACK_ANIMATION_SPEED,
     HEART_DEATH_ANIMATION_SPEED, HP_FIRE_SCALE,
 )
@@ -149,26 +150,53 @@ class PlayerBody(arcade.Sprite):
 # ==================================================
 
 class HpFire(arcade.Sprite):
-    """Один огонёк здоровья: idle-анимация + анимация сгорания."""
-
-    def __init__(self, x, y, ui_scale=1.0):
+    def __init__(self, x, y, ui_scale=1.0, spawn_animate=True):
         super().__init__(HEARTS_ANIMATION[0], scale=HP_FIRE_SCALE * ui_scale)
         self.center_x = x
         self.center_y = y
 
+        # --- Idle-анимация ---
         self.anim_textures = HEARTS_ANIMATION
         self.cur_texture_index = random.randint(0, len(self.anim_textures) - 1)
         self.anim_timer = 0.0
         self.anim_speed = ATTACK_ANIMATION_SPEED
         self.texture = self.anim_textures[self.cur_texture_index]
 
+        # --- Анимация сгорания ---
         self.death_textures = HP_FIRE_DEATH_ANIMATION
         self.death_index = 0
         self.death_timer = 0.0
         self.death_speed = HEART_DEATH_ANIMATION_SPEED
         self.dying = False
 
+        # --- Анимация появления ---
+        self.spawn_textures = HP_FIRE_SPAWN_ANIMATION
+        self.spawn_index = 0
+        self.spawn_timer = 0.0
+        self.spawn_speed = HEART_DEATH_ANIMATION_SPEED
+        self.spawning = spawn_animate
+
+        if self.spawning:
+            self.spawn_index = 0
+            self.spawn_timer = 0.0
+            self.texture = self.spawn_textures[0]
+
     def update_animation(self, delta_time):
+        # 1. Появление
+        if self.spawning:
+            self.spawn_timer += delta_time
+            if self.spawn_timer >= self.spawn_speed:
+                self.spawn_timer %= self.spawn_speed
+                self.spawn_index += 1
+                if self.spawn_index >= len(self.spawn_textures):
+                    self.spawning = False
+                    self.cur_texture_index = 0
+                    self.texture = self.anim_textures[self.cur_texture_index]
+                    return
+                self.texture = self.spawn_textures[self.spawn_index]
+            return
+
+        # 2. Сгорание
         if self.dying:
             self.death_timer += delta_time
             if self.death_timer >= self.death_speed:
@@ -180,6 +208,7 @@ class HpFire(arcade.Sprite):
                 self.texture = self.death_textures[self.death_index]
             return
 
+        # 3. Idle
         self.anim_timer += delta_time
         if self.anim_timer >= self.anim_speed:
             self.anim_timer %= self.anim_speed
@@ -189,11 +218,11 @@ class HpFire(arcade.Sprite):
     def start_dying(self):
         if self.dying:
             return
+        self.spawning = False
         self.dying = True
         self.death_index = 0
         self.death_timer = 0.0
         self.texture = self.death_textures[0]
-
 # ==================================================
 # МЕНЕДЖЕР АТАК
 # ==================================================

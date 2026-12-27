@@ -1,5 +1,5 @@
 import arcade
-from arcade.gui import UIManager, UIFlatButton, UILabel, UISlider, UIDropdown
+from arcade.gui import UIManager, UIFlatButton, UILabel, UISlider, UIDropdown, UITextureButton
 from arcade.gui.widgets.layout import UIAnchorLayout, UIBoxLayout
 from misc import (
     SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE, TOWER_SCALE,
@@ -248,6 +248,15 @@ class GameView(arcade.View):
         self.dying = False
         self.score = 0
 
+        # Виджиты
+        self.manager = UIManager()
+        self.manager.enable()
+        self.anchor_layout = UIAnchorLayout(x=SCREEN_WIDTH // 2.15, y=SCREEN_HEIGHT // 3)
+        self.box_layout = UIBoxLayout(vertical=True, space_between=10)
+        self.setup_widgets()
+        self.anchor_layout.add(self.box_layout)
+        self.manager.add(self.anchor_layout)
+
         # Текущие настройки игры
         self.difficulty_name = "Нормальная"
         self.max_hp = PLAYER_HP
@@ -259,14 +268,29 @@ class GameView(arcade.View):
         self.last_result = None
 
     def on_show_view(self):
-        self.window.set_mouse_visible(False)
-
-    def on_show_view(self):
-        self.window.set_mouse_visible(False)
+        self.manager.enable()
         w, h = self.window.width, self.window.height
         self.window.default_camera.viewport = arcade.LBWH(0, 0, w, h)
         self.window.default_camera.projection = arcade.LRBT(0, w, 0, h)
         self.window.default_camera.use()
+
+    def setup_widgets(self):
+        lighter_normal = arcade.load_texture("image/buttons/lighter_normal.png")
+        lighter_hovered = arcade.load_texture("image/buttons/lighter_hover.png")
+        lighter_pressed = arcade.load_texture("image/buttons/lighter_press.png")
+        lighter = UITextureButton(texture=lighter_normal,
+                                  texture_hovered=lighter_hovered,
+                                  texture_pressed=lighter_pressed,
+                                  scale=1.2)
+        lighter.on_click = self.hp_up
+        self.box_layout.add(lighter)
+
+    def hp_up(self, event):
+        if self.player_body and not self.game_over and not self.dying:
+            if self.player_body.hp < 14:
+                self.player_body.hp += 1
+                self.max_hp = max(self.max_hp, self.player_body.hp)
+                self._update_hp_fires()
 
     def apply_settings(self, hp, rot_speed, atk_speed, spawn_interval):
         self.max_hp = hp
@@ -347,11 +371,16 @@ class GameView(arcade.View):
         h = self.window.height if self.window else SCREEN_HEIGHT
         s = get_ui_scale(w, h)
         for i in range(self.max_hp):
-            fire = HpFire((HP_FIRE_START_X + i * HP_FIRE_STEP_X) * s, h - 50 * s, ui_scale=s)
+            fire = HpFire(
+                (HP_FIRE_START_X + i * HP_FIRE_STEP_X) * s,
+                h - 50 * s,
+                ui_scale=s,
+                spawn_animate=True,
+            )
             self.hp_fire_list.append(fire)
 
     def _update_hp_fires(self):
-        """Синхронизирует количество живых огоньков с HP, запуская сгорание."""
+        """Синхронизирует количество живых огоньков с HP, запуская сгорание/появление."""
         w = self.window.width if self.window else SCREEN_WIDTH
         h = self.window.height if self.window else SCREEN_HEIGHT
         s = get_ui_scale(w, h)
@@ -361,7 +390,12 @@ class GameView(arcade.View):
             fire.start_dying()
         while len(alive) < self.player_body.hp:
             index = len(alive)
-            fire = HpFire((HP_FIRE_START_X + index * HP_FIRE_STEP_X) * s, h - 50 * s, ui_scale=s)
+            fire = HpFire(
+                (HP_FIRE_START_X + index * HP_FIRE_STEP_X) * s,
+                h - 50 * s,
+                ui_scale=s,
+                spawn_animate=True,
+            )
             self.hp_fire_list.append(fire)
             alive.append(fire)
 
@@ -407,6 +441,8 @@ class GameView(arcade.View):
                 int(16 * s),
                 anchor_x="center",
             )
+
+        self.manager.draw()
 
     def on_update(self, delta_time):
         if self.game_over:

@@ -85,6 +85,8 @@ for i in range(9):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "heart", f"end_{i}.png"))
     HP_FIRE_DEATH_ANIMATION.append(texture)
 
+HP_FIRE_SPAWN_ANIMATION = list(reversed(HP_FIRE_DEATH_ANIMATION))
+
 PLAYER_IDLE_ANIMATION = []
 for i in range(6):
     texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "player", f"{i}.png"))
