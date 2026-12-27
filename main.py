@@ -1,4 +1,5 @@
 import arcade
+import random
 from arcade.gui import UIManager, UIFlatButton, UILabel, UISlider, UIDropdown, UITextureButton
 from arcade.gui.widgets.layout import UIAnchorLayout, UIBoxLayout
 from misc import (
@@ -6,7 +7,7 @@ from misc import (
     PLAYER_HP, PLAYER_SCALE, SHIELD_SCALE, HP_FIRE_SCALE,
     NUMBER_IMAGE, HP_FIRE_START_X, HP_FIRE_STEP_X,
     SCORE_SCALE, BACKGROUND_IMAGE, DIFFICULTY_PRESETS, SCREEN_SIZES,
-    get_ui_scale
+    get_ui_scale, CLOUDS_IMAGE, CLOUD_SPEED, CLOUD_SPAWN, CLOUD_SCALE
 )
 from classlib import Player, PlayerBody, AttackManager, HpFire
 from statistic import GameResult
@@ -251,7 +252,7 @@ class GameView(arcade.View):
         # Виджиты
         self.manager = UIManager()
         self.manager.enable()
-        self.anchor_layout = UIAnchorLayout(x=SCREEN_WIDTH // 2.15, y=SCREEN_HEIGHT // 3)
+        self.anchor_layout = UIAnchorLayout(x=SCREEN_WIDTH // 2.15, y=SCREEN_HEIGHT // 3.2)
         self.box_layout = UIBoxLayout(vertical=True, space_between=10)
         self.setup_widgets()
         self.anchor_layout.add(self.box_layout)
@@ -263,9 +264,22 @@ class GameView(arcade.View):
         self.rot_speed = 10
         self.atk_speed = 300
         self.spawn_interval = 1.5
+        self._nea_timer = 0.0
+        self.clouds = arcade.SpriteList()
+        self.cloud_timer = 0.0
+        self.cloud_next = random.uniform(*CLOUD_SPAWN)
+        self.fog_timer = 0.0
 
         self.db = db
         self.last_result = None
+
+        saved = self.db.get_settings()
+        if saved:
+            self.difficulty_name = saved["difficulty"]
+            self.max_hp = saved["hp"]
+            self.rot_speed = saved["rot_speed"]
+            self.atk_speed = saved["atk_speed"]
+            self.spawn_interval = saved["spawn_interval"]
 
     def on_show_view(self):
         self.manager.enable()
@@ -284,6 +298,15 @@ class GameView(arcade.View):
                                   scale=1.2)
         lighter.on_click = self.hp_up
         self.box_layout.add(lighter)
+        fog_normal = arcade.load_texture("image/buttons/fog_normal.png")
+        fog_hovered = arcade.load_texture("image/buttons/fog_hover.png")
+        fog_pressed = arcade.load_texture("image/buttons/fog_press.png")
+        fog = UITextureButton(texture=fog_normal,
+                              texture_hovered=fog_hovered,
+                              texture_pressed=fog_pressed,
+                              scale=1.2)
+        fog.on_click = self.speed_down
+        self.box_layout.add(fog)
 
     def hp_up(self, event):
         if self.player_body and not self.game_over and not self.dying:
@@ -291,6 +314,27 @@ class GameView(arcade.View):
                 self.player_body.hp += 1
                 self.max_hp = max(self.max_hp, self.player_body.hp)
                 self._update_hp_fires()
+                self._nea_timer = 0.0
+            else:
+                self._nea_timer = 1.0
+        else:
+            self._nea_timer = 1.0
+
+    def speed_down(self, event):
+        if self.game_over or self.dying:
+            self._nea_timer = 1.0
+            return
+
+        # Повторное нажатие — просто продлеваем туман
+        if self.fog_timer <= 0:
+            am = self.attack_manager
+            am.current_speed = max(10.0, am.current_speed - 70.0)
+            am.spawn_interval = min(5.0, am.spawn_interval + 0.50)
+            self.atk_speed = int(round(am.current_speed))
+            self.spawn_interval = round(am.spawn_interval, 2)
+            am.frozen = True
+
+        self.fog_timer = 10.0
 
     def apply_settings(self, hp, rot_speed, atk_speed, spawn_interval):
         self.max_hp = hp
@@ -307,6 +351,10 @@ class GameView(arcade.View):
         self.attack_manager.current_speed = atk_speed
         self.attack_manager.base_spawn_interval = spawn_interval
         self.attack_manager.spawn_interval = spawn_interval
+
+        self.fog_timer = 0.0
+        self.attack_manager.frozen = False
+        self.db.save_settings(hp, rot_speed, atk_speed, spawn_interval, self.difficulty_name)
 
     def apply_window_size(self, width, height):
         cx, cy = width / 2, height / 2
@@ -362,8 +410,14 @@ class GameView(arcade.View):
         self.attack_manager.base_spawn_interval = self.spawn_interval
         self.attack_manager.reset()
 
+        self.fog_timer = 0.0
+        self.clouds.clear()
+        self.cloud_timer = 0.0
+        self.cloud_next = random.uniform(*CLOUD_SPAWN)
+        self.attack_manager.frozen = False
+
         self._build_hp_fires()
-        self.last_result = self.db.get_result()
+        self.last_result = self.db.get_result(self.difficulty_name)
 
     def _build_hp_fires(self):
         self.hp_fire_list.clear()
@@ -410,18 +464,16 @@ class GameView(arcade.View):
         )
         self.player_list.draw()
         self.attack_manager.attack_list.draw()
+        self.clouds.draw()
         self.hp_fire_list.draw()
 
         draw_number(self.score, w - 10 * s, h - 40 * s, scale=SCORE_SCALE * s, spacing=5 * s)
 
         if self.last_result:
-            _, prev_score, prev_hp, prev_date = self.last_result
+            prev_diff, prev_score, prev_hp, prev_date = self.last_result
             arcade.draw_text(
-                f"Прошлый рекорд: {prev_score} ({prev_hp} HP) — {prev_date}",
-                10 * s,
-                10 * s,
-                arcade.color.GRAY,
-                max(10, int(12 * s)),
+                f"Рекорд ({prev_diff}): {prev_score} ({prev_hp} HP) — {prev_date}",
+                10 * s, 10 * s, arcade.color.GRAY, max(10, int(12 * s)),
             )
 
         if self.game_over:
@@ -443,10 +495,57 @@ class GameView(arcade.View):
             )
 
         self.manager.draw()
+        if self._nea_timer > 0:
+            arcade.draw_text(
+                "Неа",
+                SCREEN_WIDTH / 2,
+                SCREEN_HEIGHT / 2 - 70 * s,
+                arcade.color.RED,
+                int(200 * s),
+                anchor_x="center",
+                font_name="Liberation Sans"
+            )
+
+    def cloud(self, delta_time):
+
+        screen_w, screen_h = self.window.width, self.window.height
+        s = get_ui_scale(screen_w, screen_h)
+
+        # спавн
+        if self.fog_timer > 0:
+            self.cloud_timer += delta_time
+            if self.cloud_timer >= self.cloud_next:
+                self.cloud_timer = 0.0
+                self.cloud_next = random.uniform(*CLOUD_SPAWN)
+                tex = random.choice(CLOUDS_IMAGE)
+                sc = random.uniform(*CLOUD_SCALE) * s
+                sp = random.uniform(*CLOUD_SPEED) * s
+
+                cw, ch = tex.width * sc, tex.height * sc
+                cloud = arcade.Sprite(tex, scale=sc)
+                cloud.center_x = -cw / 2 - random.uniform(0, 100) * s
+                cloud.center_y = random.uniform(ch / 2, screen_h - ch / 2)
+                cloud.speed = sp
+                self.clouds.append(cloud)
+
+        # движение и удаление
+        for c in list(self.clouds):
+            c.center_x += c.speed * delta_time
+            if c.left > screen_w:
+                c.remove_from_sprite_lists()
 
     def on_update(self, delta_time):
         if self.game_over:
             return
+
+        self.cloud(delta_time)
+
+        # Таймер тумана
+        if self.fog_timer > 0:
+            self.fog_timer -= delta_time
+            if self.fog_timer <= 0:
+                self.fog_timer = 0.0
+                self.attack_manager.frozen = False
 
         if self.dying:
             for fire in list(self.hp_fire_list):
@@ -466,6 +565,9 @@ class GameView(arcade.View):
             fire.update_animation(delta_time)
         self._update_hp_fires()
 
+        if self._nea_timer > 0:
+            self._nea_timer = max(0.0, self._nea_timer - delta_time)
+
     def check_collisions(self):
         for attack in list(self.attack_manager.attack_list):
             if arcade.check_for_collision(attack, self.player):
@@ -482,8 +584,8 @@ class GameView(arcade.View):
                 is_dead = self.player_body.take_damage(1)
                 if is_dead:
                     self.dying = True
-                    self.db.save_result(self.score, self.player_body.hp)
-                    self.last_result = self.db.get_result()
+                    self.db.save_result(self.difficulty_name, self.score, self.player_body.hp)
+                    self.last_result = self.db.get_result(self.difficulty_name)
                 break
 
     def on_key_press(self, symbol, modifiers):

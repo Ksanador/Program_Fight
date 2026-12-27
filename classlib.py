@@ -19,6 +19,7 @@ from misc import (
     HEART_DEATH_ANIMATION_SPEED, HP_FIRE_SCALE,
 )
 
+
 # ==================================================
 # КЛАСС АТАКИ
 # ==================================================
@@ -60,11 +61,12 @@ class Attack(arcade.Sprite):
 
     def is_outside_screen(self):
         return (
-            self.right < 0
-            or self.left > self.screen_w
-            or self.top < 0
-            or self.bottom > self.screen_h
+                self.right < 0
+                or self.left > self.screen_w
+                or self.top < 0
+                or self.bottom > self.screen_h
         )
+
 
 # ==================================================
 # КЛАСС ИГРОКА (ЩИТ)
@@ -90,6 +92,7 @@ class Player(arcade.Sprite):
     def can_block(self, attack):
         required_angle = ATTACK_TO_ANGLE[attack.attack_type]
         return angle_difference(self.angle, required_angle) <= ANGLE_TOLERANCE
+
 
 # ==================================================
 # ТЕЛО ИГРОКА
@@ -144,6 +147,7 @@ class PlayerBody(arcade.Sprite):
             self.anim_timer %= self.anim_speed
             self.cur_texture_index = (self.cur_texture_index + 1) % len(self.anim_textures)
             self.texture = self.anim_textures[self.cur_texture_index]
+
 
 # ==================================================
 # ОГОНЁК ЗДОРОВЬЯ (HP)
@@ -223,6 +227,8 @@ class HpFire(arcade.Sprite):
         self.death_index = 0
         self.death_timer = 0.0
         self.texture = self.death_textures[0]
+
+
 # ==================================================
 # МЕНЕДЖЕР АТАК
 # ==================================================
@@ -241,6 +247,7 @@ class AttackManager:
         self.spawn_interval = self.base_spawn_interval
         self.current_speed = self.base_speed
         self.difficulty = 0
+        self.frozen = False
 
     def reset(self):
         self.attack_list.clear()
@@ -249,6 +256,7 @@ class AttackManager:
         self.spawn_interval = self.base_spawn_interval
         self.current_speed = self.base_speed
         self.difficulty = 0
+        self.frozen = False
 
     def update(self, delta_time):
         self.update_spawn(delta_time)
@@ -264,12 +272,12 @@ class AttackManager:
         if self.spawn_timer <= 0:
             self.spawn_random_attack()
 
-            self.spawn_interval = max(
-                SPAWN_INTERVAL_MIN,
-                self.spawn_interval - SPAWN_INTERVAL_DECREASE
-            )
-
-            self.current_speed += SPEED_INCREASE
+            if not self.frozen:
+                self.spawn_interval = max(
+                    SPAWN_INTERVAL_MIN,
+                    self.spawn_interval - SPAWN_INTERVAL_DECREASE
+                )
+                self.current_speed += SPEED_INCREASE
 
             self.spawn_timer = self.spawn_interval
             self.difficulty += 1

@@ -42,6 +42,11 @@ HP_FIRE_START_Y = SCREEN_HEIGHT - 50
 HP_FIRE_STEP_X = 60
 SCORE_SCALE = 0.1
 
+# Облака
+CLOUD_SPEED = (150, 300)
+CLOUD_SPAWN = (0.2, 1)
+CLOUD_SCALE = (1, 1.5)
+
 # Пресеты сложности
 DIFFICULTY_PRESETS = {
     "Лёгкая": {"hp": 6, "rot_speed": 15, "atk_speed": 220, "spawn_interval": 1.8},
@@ -65,6 +70,11 @@ TOWER_IMAGE = os.path.join(IMG_DIR, "tower.png")
 SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
 ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
 BACKGROUND_IMAGE = os.path.join(IMG_DIR, "background.png")
+
+CLOUDS_IMAGE = []
+for i in range(7):
+    texture = arcade.load_texture(os.path.join(IMG_DIR, "cloud", f"{i}.png"))
+    CLOUDS_IMAGE.append(texture)
 
 TOWER_SCALE = 0.23
 
