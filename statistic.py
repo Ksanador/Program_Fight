@@ -7,6 +7,7 @@ import sqlite3
 
 class GameResult:
     """Работа с локальной базой данных результатов."""
+
     def __init__(self, db_path=None):
         if db_path is None:
             db_path = os.path.join(
