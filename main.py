@@ -61,7 +61,7 @@ def draw_number(score, right_x, y, scale=SCORE_SCALE, spacing=5):
         x += w + spacing
 
 
-class Game_over(arcade.View):
+class GameOver(arcade.View):
     """Экран смерти: огненное сердце (HpFire) -> таймер -> затухание -> статистика + кнопки."""
 
     PHASE_HEART = 0  # сердце появляется (spawn-анимация HpFire)
@@ -796,7 +796,7 @@ class GameView(arcade.View):
             if len(self.hp_fire_list) == 0:
                 self.dying = False
                 self.game_over = True
-                game_over_view = Game_over(self)
+                game_over_view = GameOver(self)
                 self.window.show_view(game_over_view)
             return
 
@@ -831,7 +831,7 @@ class GameView(arcade.View):
                     self.dying = True
                     self.db.save_result(self.difficulty_name, self.score, self.player_body.hp)
                     self.last_result = self.db.get_result(self.difficulty_name)
-                    self.window.show_view(Game_over(self))
+                    self.window.show_view(GameOver(self))
                 break
 
     def on_key_press(self, symbol, modifiers):

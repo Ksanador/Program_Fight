@@ -57,8 +57,7 @@ DIFFICULTY_PRESETS = {
 # Доступные размеры экрана
 SCREEN_SIZES = {
     "800x600": (800, 600),
-    "1000x800": (1000, 800)
-
+    "1000x800": (1000, 800),
 }
 
 # Пути
@@ -71,41 +70,39 @@ SHIELD_IMAGE = os.path.join(IMG_DIR, "shild.png")
 ATTACK_IMAGE = os.path.join(IMG_DIR, "attack_0.png")
 BACKGROUND_IMAGE = os.path.join(IMG_DIR, "background.png")
 
-CLOUDS_IMAGE = []
-for i in range(7):
-    texture = arcade.load_texture(os.path.join(IMG_DIR, "cloud", f"{i}.png"))
-    CLOUDS_IMAGE.append(texture)
+def load_animation(folder, pattern, frame_count):
+    """Загружает последовательность текстур из папки проекта."""
+    return [
+        arcade.load_texture(os.path.join(folder, pattern.format(index)))
+        for index in range(frame_count)
+    ]
+
+
+CLOUDS_IMAGE = load_animation(
+    os.path.join(IMG_DIR, "cloud"), "{}.png", 7
+)
 
 TOWER_SCALE = 0.23
 
-NUMBER_IMAGE = []
-for i in range(10):
-    texture = arcade.load_texture(os.path.join(IMG_DIR, "numbers", f"{i}.png"))
-    NUMBER_IMAGE.append(texture)
+NUMBER_IMAGE = load_animation(
+    os.path.join(IMG_DIR, "numbers"), "{}.png", 10
+)
 
 # --- АНИМАЦИИ ---
-
-HEARTS_ANIMATION = []
-for i in range(9):
-    texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "heart", f"{i}.png"))
-    HEARTS_ANIMATION.append(texture)
-
-HP_FIRE_DEATH_ANIMATION = []
-for i in range(9):
-    texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "heart", f"end_{i}.png"))
-    HP_FIRE_DEATH_ANIMATION.append(texture)
-
+HEARTS_ANIMATION = load_animation(
+    os.path.join(BASE_DIR, "anim", "heart"), "{}.png", 9
+)
+HP_FIRE_DEATH_ANIMATION = load_animation(
+    os.path.join(BASE_DIR, "anim", "heart"), "end_{}.png", 9
+)
 HP_FIRE_SPAWN_ANIMATION = list(reversed(HP_FIRE_DEATH_ANIMATION))
 
-PLAYER_IDLE_ANIMATION = []
-for i in range(6):
-    texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "player", f"{i}.png"))
-    PLAYER_IDLE_ANIMATION.append(texture)
-
-ATTACK_ANIMATION = []
-for i in range(5):
-    texture = arcade.load_texture(os.path.join(BASE_DIR, "anim", "attack", f"{i}.png"))
-    ATTACK_ANIMATION.append(texture)
+PLAYER_IDLE_ANIMATION = load_animation(
+    os.path.join(BASE_DIR, "anim", "player"), "{}.png", 6
+)
+ATTACK_ANIMATION = load_animation(
+    os.path.join(BASE_DIR, "anim", "attack"), "{}.png", 5
+)
 
 
 # ==================================================
@@ -153,9 +150,9 @@ def angle_difference(angle1, angle2):
 
 def is_valid_number(value):
     return (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(value)
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
     )
 
 

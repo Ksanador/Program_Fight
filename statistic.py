@@ -1,17 +1,27 @@
+"""Хранение настроек и рекордов игры в SQLite."""
+
 import datetime
-import sqlite3
 import os
+import sqlite3
 
 
 class GameResult:
+    """Работа с локальной базой данных результатов."""
     def __init__(self, db_path=None):
         if db_path is None:
-            db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores_db.db")
+            db_path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "scores_db.db",
+            )
+
         self.con = sqlite3.connect(db_path)
         self.cur = self.con.cursor()
+        self._create_tables()
 
-        # Таблица настроек (одна строка, id=1)
-        self.cur.execute("""
+    def _create_tables(self):
+        """Создаёт необходимые таблицы, если их ещё нет."""
+        self.cur.executescript(
+            """
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY,
                 hp INTEGER,
@@ -19,35 +29,50 @@ class GameResult:
                 atk_speed INTEGER,
                 spawn_interval REAL,
                 difficulty TEXT
-            )
-        """)
+            );
 
-        # Таблица результатов по сложностям
-        self.cur.execute("""
             CREATE TABLE IF NOT EXISTS results (
                 difficulty TEXT PRIMARY KEY,
                 score INTEGER,
                 hp INTEGER,
                 date TEXT
-            )
-        """)
+            );
+            """
+        )
         self.con.commit()
 
-    # ---------- НАСТРОЙКИ ----------
+    # Настройки
 
     def save_settings(self, hp, rot_speed, atk_speed, spawn_interval, difficulty):
-        self.cur.execute("DELETE FROM settings")
+        """Сохраняет единственный набор текущих настроек."""
         self.cur.execute(
-            "INSERT INTO settings VALUES (1, ?, ?, ?, ?, ?)",
-            (hp, rot_speed, atk_speed, spawn_interval, difficulty)
+            """
+            INSERT INTO settings (id, hp, rot_speed, atk_speed, spawn_interval, difficulty)
+            VALUES (1, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                hp = excluded.hp,
+                rot_speed = excluded.rot_speed,
+                atk_speed = excluded.atk_speed,
+                spawn_interval = excluded.spawn_interval,
+                difficulty = excluded.difficulty
+            """,
+            (hp, rot_speed, atk_speed, spawn_interval, difficulty),
         )
         self.con.commit()
 
     def get_settings(self):
-        row = self.cur.execute("SELECT * FROM settings WHERE id = 1").fetchone()
+        row = self.cur.execute(
+            """
+            SELECT hp, rot_speed, atk_speed, spawn_interval, difficulty
+            FROM settings
+            WHERE id = 1
+            """
+        ).fetchone()
+
         if row is None:
             return None
-        _, hp, rot_speed, atk_speed, spawn_interval, difficulty = row
+
+        hp, rot_speed, atk_speed, spawn_interval, difficulty = row
         return {
             "hp": hp,
             "rot_speed": rot_speed,
@@ -56,34 +81,46 @@ class GameResult:
             "difficulty": difficulty,
         }
 
-    # ---------- РЕЗУЛЬТАТЫ ----------
+    # Результаты
 
     def save_result(self, difficulty, score, hp):
-        """Сохраняет результат, если он лучше предыдущего для этой сложности."""
-        now = datetime.datetime.now().strftime('%d.%m.%Y %H:%M')
+        """Обновляет рекорд, только если новый результат лучше."""
         row = self.cur.execute(
             "SELECT score FROM results WHERE difficulty = ?",
-            (difficulty,)
+            (difficulty,),
         ).fetchone()
 
-        if row is None or score > row[0]:
-            self.cur.execute(
-                "INSERT OR REPLACE INTO results VALUES (?, ?, ?, ?)",
-                (difficulty, score, hp, now)
-            )
-            self.con.commit()
+        if row is not None and score <= row[0]:
+            return
+
+        now = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
+        self.cur.execute(
+            """
+            INSERT INTO results (difficulty, score, hp, date)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(difficulty) DO UPDATE SET
+                score = excluded.score,
+                hp = excluded.hp,
+                date = excluded.date
+            """,
+            (difficulty, score, hp, now),
+        )
+        self.con.commit()
 
     def get_result(self, difficulty):
-        """Возвращает (difficulty, score, hp, date) или None."""
+        """Возвращает запись (difficulty, score, hp, date) или None."""
         return self.cur.execute(
             "SELECT * FROM results WHERE difficulty = ?",
-            (difficulty,)
+            (difficulty,),
         ).fetchone()
 
     def get_all_results(self):
+        """Возвращает все сохранённые рекорды."""
         return self.cur.execute("SELECT * FROM results").fetchall()
 
     def disconnect(self):
+        """Безопасно закрывает соединение с базой данных."""
         if self.con is not None:
             self.con.close()
             self.con = None
+            self.cur = None
