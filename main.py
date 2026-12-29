@@ -1,5 +1,6 @@
 import arcade
 import random
+from arcade.clock import GLOBAL_CLOCK
 from arcade.particles import Emitter, EmitInterval, FadeParticle
 from arcade.gui import (
     UIManager, UIFlatButton, UILabel, UISlider, UIDropdown, UITextureButton
@@ -14,6 +15,26 @@ from misc import (
 )
 from classlib import Player, PlayerBody, AttackManager, HpFire
 from statistic import GameResult
+
+
+def orbit_mutation(particle):
+    """Двигает частицу по орбите вокруг центра, сохраняя её angle/radius/speed."""
+    import math
+    dt = GLOBAL_CLOCK.delta_time
+
+    particle.orbit_angle = (particle.orbit_angle + particle.orbit_speed * dt) % 360
+    a = particle.orbit_angle * math.pi / 180
+    cx = particle.orbit_cx
+    cy = particle.orbit_cy
+    r = particle.orbit_radius
+    particle.center_x = cx + r * 1.6 * math.cos(a)
+    particle.center_y = cy + r * 1.0 * math.sin(a)
+
+
+def spark_drag(particle):
+    """Лёгкое торможение искр (без гравитации)."""
+    particle.change_x *= 0.97
+    particle.change_y *= 0.97
 
 
 def draw_number(score, right_x, y, scale=SCORE_SCALE, spacing=5):
@@ -71,7 +92,7 @@ class Game_over(arcade.View):
         self.heart = HpFire(
             w / 2, h / 2,
             ui_scale=s * 2.2,
-            spawn_animate=True,
+            spawn_animate=False,
         )
         self.heart_list = arcade.SpriteList()
         self.heart_list.append(self.heart)
@@ -153,15 +174,47 @@ class Game_over(arcade.View):
 
     # ---------- декорации ----------
     def _build_decorations(self):
-        self.sparks = []
-        for _ in range(40):
-            self.sparks.append({
-                "angle": random.uniform(0, 360),
-                "radius": random.uniform(60, 220),
-                "speed": random.uniform(20, 70),
-                "size": random.uniform(2, 5),
-                "alpha": random.randint(80, 200),
-            })
+        """Эмиттер искр, вращающихся по орбите вокруг сердца."""
+        w, h = self.window.width, self.window.height
+        s = get_ui_scale(w, h)
+        cx, cy = w / 2, h / 2
+
+        self.spark_tex = arcade.make_soft_circle_texture(
+            int(10 * s), (255, 200, 90)
+        )
+
+        def make_spark(emitter):
+            angle = random.uniform(0, 360)
+            radius = random.uniform(60, 400) * s
+            speed = random.uniform(20, 70)  # градусов в секунду
+
+            p = FadeParticle(
+                filename_or_texture=self.spark_tex,
+                change_xy=(0, 0),
+                lifetime=random.uniform(2.0, 4.0),
+                start_alpha=random.randint(80, 255),
+                end_alpha=0,
+                scale=random.uniform(1, 2),
+                mutation_callback=orbit_mutation,
+            )
+            # --- параметры орбиты на частице ---
+            p.orbit_angle = angle
+            p.orbit_radius = radius
+            p.orbit_speed = speed
+            p.orbit_cx = cx
+            p.orbit_cy = cy
+            # сразу поставить на орбиту (иначе первый кадр будет в центре)
+            import math
+            a = angle * math.pi / 180
+            p.center_x = cx + radius * 1.6 * math.cos(a)
+            p.center_y = cy + radius * 1.0 * math.sin(a)
+            return p
+
+        self.spark_emitter = Emitter(
+            center_xy=(cx, cy),
+            emit_controller=EmitInterval(0.06),
+            particle_factory=make_spark,
+        )
 
     # ---------- lifecycle ----------
     def on_show_view(self):
@@ -178,9 +231,8 @@ class Game_over(arcade.View):
         # анимация самого огонька
         self.heart.update_animation(delta_time)
 
-        # искры вращаются ВСЕГДА, независимо от фазы
-        for sp in self.sparks:
-            sp["angle"] = (sp["angle"] + sp["speed"] * delta_time) % 360
+        # эмиттер искр работает всегда
+        self.spark_emitter.update(delta_time)
 
         if self.phase == self.PHASE_HEART:
             if self.phase_timer >= 1.0:
@@ -215,7 +267,7 @@ class Game_over(arcade.View):
         )
         arcade.draw_circle_filled(w / 2, h / 2, max(w, h) * 0.75, (40, 8, 8, 60))
 
-        self._draw_sparks(w / 2, h / 2, s)
+        self.spark_emitter.draw()
 
         if self.phase != self.PHASE_STATS:
             self.heart_list.draw()
@@ -223,18 +275,6 @@ class Game_over(arcade.View):
         if self.phase == self.PHASE_STATS:
             self._draw_stats_panel(w, h, s)
             self.manager.draw()
-
-    def _draw_sparks(self, cx, cy, s):
-        import math
-        alpha_mul = 1.0 if self.phase == self.PHASE_STATS else 0.6
-        for sp in self.sparks:
-            a = sp["angle"] * math.pi / 180
-            x = cx + sp["radius"] * s * 1.6 * math.cos(a)
-            y = cy + sp["radius"] * s * 1.0 * math.sin(a)
-            arcade.draw_circle_filled(
-                x, y, sp["size"] * s,
-                (255, 140, 60, int(sp["alpha"] * alpha_mul))
-            )
 
     def _draw_stats_panel(self, w, h, s):
         panel_w = min(560, w - 40)
