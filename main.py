@@ -1,13 +1,16 @@
 import arcade
 import random
-from arcade.gui import UIManager, UIFlatButton, UILabel, UISlider, UIDropdown, UITextureButton
+from arcade.particles import Emitter, EmitInterval, FadeParticle
+from arcade.gui import (
+    UIManager, UIFlatButton, UILabel, UISlider, UIDropdown, UITextureButton
+)
 from arcade.gui.widgets.layout import UIAnchorLayout, UIBoxLayout
 from misc import (
     SCREEN_WIDTH, SCREEN_HEIGHT, TITLE, TOWER_IMAGE, TOWER_SCALE,
     PLAYER_HP, PLAYER_SCALE, SHIELD_SCALE, HP_FIRE_SCALE,
     NUMBER_IMAGE, HP_FIRE_START_X, HP_FIRE_STEP_X,
     SCORE_SCALE, BACKGROUND_IMAGE, DIFFICULTY_PRESETS, SCREEN_SIZES,
-    get_ui_scale, CLOUDS_IMAGE, CLOUD_SPEED, CLOUD_SPAWN, CLOUD_SCALE
+    get_ui_scale, CLOUDS_IMAGE, CLOUD_SPEED, CLOUD_SPAWN, CLOUD_SCALE,
 )
 from classlib import Player, PlayerBody, AttackManager, HpFire
 from statistic import GameResult
@@ -35,6 +38,221 @@ def draw_number(score, right_x, y, scale=SCORE_SCALE, spacing=5):
             alpha=255
         )
         x += w + spacing
+
+
+class Game_over(arcade.View):
+    """Экран смерти: огненное сердце (HpFire) -> таймер -> затухание -> статистика + кнопки."""
+
+    PHASE_HEART = 0  # сердце появляется (spawn-анимация HpFire)
+    PHASE_TIMER = 1  # тикает таймер 1 сек
+    PHASE_FADE = 2  # затухание сердца
+    PHASE_STATS = 3  # статистика и кнопки
+
+    def __init__(self, game_view):
+        super().__init__()
+        self.game_view = game_view
+        self.window = game_view.window
+
+        # --- данные забега ---
+        self.score = game_view.score
+        self.difficulty = game_view.difficulty_name
+        self.max_hp = game_view.max_hp
+        self.run_time = getattr(game_view, "run_time", 0.0)
+        self.buffs_used = getattr(game_view, "buffs_used", 0)
+
+        # --- состояние фаз ---
+        self.phase = self.PHASE_HEART
+        self.phase_timer = 0.0
+        self.heart_alpha = 255
+
+        # --- огненное сердце на основе HpFire ---
+        w, h = self.window.width, self.window.height
+        s = get_ui_scale(w, h)
+        self.heart = HpFire(
+            w / 2, h / 2,
+            ui_scale=s * 2.2,
+            spawn_animate=True,
+        )
+        self.heart_list = arcade.SpriteList()
+        self.heart_list.append(self.heart)
+
+        # --- UI ---
+        self.manager = UIManager()
+        self.anchor_layout = UIAnchorLayout()
+        self.box_layout = UIBoxLayout(vertical=True, space_between=14)
+        self.setup_widgets()
+        self.anchor_layout.add(self.box_layout)
+        self.manager.add(self.anchor_layout)
+
+        # --- декорации ---
+        self._build_decorations()
+
+    # ---------- UI ----------
+    def setup_widgets(self):
+        w, h = self.window.width, self.window.height
+        s = get_ui_scale(w, h)
+
+        title = UILabel(
+            text="ЗАБЕГ ОКОНЧЕН",
+            font_size=int(26 * s),
+            text_color=(245, 185, 90),
+            width=int(420 * s),
+            align="center",
+        )
+        self.box_layout.add(title)
+
+        # Каждая строка — отдельный UILabel (UILabel не поддерживает \n)
+        lines = [
+            f"Сложность: {self.difficulty}",
+            f"Очки: {self.score}",
+            f"Время: {int(self.run_time // 60):02d}:{int(self.run_time % 60):02d}",
+            f"Макс. HP: {self.max_hp}",
+            f"Бафов использовано: {self.buffs_used}",
+        ]
+        self.stat_labels = []
+        for line in lines:
+            lbl = UILabel(
+                text=line,
+                font_size=int(15 * s),
+                text_color=(232, 226, 202),
+                width=int(420 * s),
+                align="center",
+            )
+            self.stat_labels.append(lbl)
+            self.box_layout.add(lbl)
+
+        btn_row = UIBoxLayout(vertical=False, space_between=16)
+
+        texture_normal = arcade.load_texture(":resources:/gui_basic_assets/button/red_normal.png")
+        texture_hovered = arcade.load_texture(":resources:/gui_basic_assets/button/red_hover.png")
+        texture_pressed = arcade.load_texture(":resources:/gui_basic_assets/button/red_press.png")
+
+        restart_btn = UITextureButton(text="Рестарт",
+                                      texture=texture_normal,
+                                      texture_hovered=texture_hovered,
+                                      texture_pressed=texture_pressed,
+                                      scale=1.0)
+        restart_btn.on_click = self._on_restart
+        btn_row.add(restart_btn)
+
+        settings_btn = UITextureButton(text="Настройки",
+                                       texture=texture_normal,
+                                       texture_hovered=texture_hovered,
+                                       texture_pressed=texture_pressed,
+                                       scale=1.0)
+        settings_btn.on_click = self._on_settings
+        btn_row.add(settings_btn)
+        self.box_layout.add(btn_row)
+
+    def _on_restart(self, event):
+        self.game_view.setup()
+        self.window.show_view(self.game_view)
+
+    def _on_settings(self, event):
+        self.window.show_view(SettingView(self.game_view))
+
+    # ---------- декорации ----------
+    def _build_decorations(self):
+        self.sparks = []
+        for _ in range(40):
+            self.sparks.append({
+                "angle": random.uniform(0, 360),
+                "radius": random.uniform(60, 220),
+                "speed": random.uniform(20, 70),
+                "size": random.uniform(2, 5),
+                "alpha": random.randint(80, 200),
+            })
+
+    # ---------- lifecycle ----------
+    def on_show_view(self):
+        self.window.set_mouse_visible(True)
+        self.window.background_color = (10, 8, 12)
+        self.manager.enable()
+
+    def on_hide_view(self):
+        self.manager.disable()
+
+    def on_update(self, delta_time):
+        self.phase_timer += delta_time
+
+        # анимация самого огонька
+        self.heart.update_animation(delta_time)
+
+        # искры вращаются ВСЕГДА, независимо от фазы
+        for sp in self.sparks:
+            sp["angle"] = (sp["angle"] + sp["speed"] * delta_time) % 360
+
+        if self.phase == self.PHASE_HEART:
+            if self.phase_timer >= 1.0:
+                self.phase = self.PHASE_TIMER
+                self.phase_timer = 0.0
+
+        elif self.phase == self.PHASE_TIMER:
+            if self.phase_timer >= 1.0:
+                self.phase = self.PHASE_FADE
+                self.phase_timer = 0.0
+                if hasattr(self.heart, "start_dying"):
+                    self.heart.start_dying()
+
+        elif self.phase == self.PHASE_FADE:
+            t = min(1.0, self.phase_timer / 1.0)
+            try:
+                self.heart.alpha = int(255 * (1.0 - t))
+            except Exception:
+                pass
+            if t >= 1.0:
+                self.phase = self.PHASE_STATS
+                self.phase_timer = 0.0
+
+    def on_draw(self):
+        self.clear()
+        w, h = self.window.width, self.window.height
+        s = get_ui_scale(w, h)
+
+        arcade.draw_rect_filled(
+            arcade.rect.XYWH(w / 2, h / 2, w, h),
+            (10, 8, 12, 255)
+        )
+        arcade.draw_circle_filled(w / 2, h / 2, max(w, h) * 0.75, (40, 8, 8, 60))
+
+        self._draw_sparks(w / 2, h / 2, s)
+
+        if self.phase != self.PHASE_STATS:
+            self.heart_list.draw()
+
+        if self.phase == self.PHASE_STATS:
+            self._draw_stats_panel(w, h, s)
+            self.manager.draw()
+
+    def _draw_sparks(self, cx, cy, s):
+        import math
+        alpha_mul = 1.0 if self.phase == self.PHASE_STATS else 0.6
+        for sp in self.sparks:
+            a = sp["angle"] * math.pi / 180
+            x = cx + sp["radius"] * s * 1.6 * math.cos(a)
+            y = cy + sp["radius"] * s * 1.0 * math.sin(a)
+            arcade.draw_circle_filled(
+                x, y, sp["size"] * s,
+                (255, 140, 60, int(sp["alpha"] * alpha_mul))
+            )
+
+    def _draw_stats_panel(self, w, h, s):
+        panel_w = min(560, w - 40)
+        panel_h = min(480, h - 40)
+        panel = arcade.rect.XYWH(w / 2, h / 2, panel_w, panel_h)
+        arcade.draw_rect_filled(panel, (23, 14, 18, 235))
+        arcade.draw_rect_outline(panel, (197, 104, 48), border_width=5)
+        inner = arcade.rect.XYWH(w / 2, h / 2, panel_w - 14, panel_h - 14)
+        arcade.draw_rect_outline(inner, (238, 211, 143), border_width=2)
+        for x in (w / 2 - panel_w / 2 + 14, w / 2 + panel_w / 2 - 14):
+            for y in (h / 2 - panel_h / 2 + 14, h / 2 + panel_h / 2 - 14):
+                arcade.draw_circle_filled(x, y, 4, (255, 185, 75))
+
+    def on_key_press(self, symbol, modifiers):
+        if symbol in (arcade.key.SPACE, arcade.key.ENTER):
+            self._on_restart(None)
+        elif symbol == arcade.key.ESCAPE:
+            self._on_settings(None)
 
 
 class SettingView(arcade.View):
@@ -211,11 +429,13 @@ class SettingView(arcade.View):
         self.resume_game()
 
     def resume_game(self):
+        if getattr(self.game_view, "game_over", False):
+            self.game_view.setup()
         self.window.show_view(self.game_view)
 
     def on_draw(self):
         self.clear()
-        # Панель настроек в стиле каменного меню фэнтезийной игры.
+        # Панель настроек
         w, h = self.window.width, self.window.height
         panel_w = min(560, w - 36)
         panel_h = min(690, h - 36)
@@ -224,7 +444,6 @@ class SettingView(arcade.View):
         arcade.draw_rect_outline(panel, (197, 104, 48), border_width=5)
         inner = arcade.rect.XYWH(w / 2, h / 2, panel_w - 14, panel_h - 14)
         arcade.draw_rect_outline(inner, (238, 211, 143), border_width=2)
-        # Небольшие декоративные угловые элементы.
         for x in (w / 2 - panel_w / 2 + 14, w / 2 + panel_w / 2 - 14):
             for y in (h / 2 - panel_h / 2 + 14, h / 2 + panel_h / 2 - 14):
                 arcade.draw_circle_filled(x, y, 4, (255, 185, 75))
@@ -265,6 +484,8 @@ class GameView(arcade.View):
         self.atk_speed = 300
         self.spawn_interval = 1.5
         self._nea_timer = 0.0
+        self.run_time = 0.0
+        self.buffs_used = 0
         self.clouds = arcade.SpriteList()
         self.cloud_timer = 0.0
         self.cloud_next = random.uniform(*CLOUD_SPAWN)
@@ -314,6 +535,7 @@ class GameView(arcade.View):
                 self.player_body.hp += 1
                 self.max_hp = max(self.max_hp, self.player_body.hp)
                 self._update_hp_fires()
+                self.buffs_used += 1
                 self._nea_timer = 0.0
             else:
                 self._nea_timer = 1.0
@@ -328,6 +550,7 @@ class GameView(arcade.View):
         # Повторное нажатие — просто продлеваем туман
         if self.fog_timer <= 0:
             am = self.attack_manager
+            self.buffs_used += 1
             am.current_speed = max(10.0, am.current_speed - 70.0)
             am.spawn_interval = min(5.0, am.spawn_interval + 0.50)
             self.atk_speed = int(round(am.current_speed))
@@ -384,6 +607,8 @@ class GameView(arcade.View):
         self.game_over = False
         self.dying = False
         self.score = 0
+        self.run_time = 0.0
+        self.buffs_used = 0
 
         w = self.window.width if self.window else SCREEN_WIDTH
         h = self.window.height if self.window else SCREEN_HEIGHT
@@ -469,31 +694,6 @@ class GameView(arcade.View):
 
         draw_number(self.score, w - 10 * s, h - 40 * s, scale=SCORE_SCALE * s, spacing=5 * s)
 
-        if self.last_result:
-            prev_diff, prev_score, prev_hp, prev_date = self.last_result
-            arcade.draw_text(
-                f"Рекорд ({prev_diff}): {prev_score} ({prev_hp} HP) — {prev_date}",
-                10 * s, 10 * s, arcade.color.GRAY, max(10, int(12 * s)),
-            )
-
-        if self.game_over:
-            arcade.draw_text(
-                "GAME OVER",
-                w / 2,
-                h / 2 + 100 * s,
-                arcade.color.RED,
-                int(30 * s),
-                anchor_x="center",
-            )
-            arcade.draw_text(
-                "Press R to restart",
-                w / 2,
-                h / 2 + 60 * s,
-                arcade.color.WHITE,
-                int(16 * s),
-                anchor_x="center",
-            )
-
         self.manager.draw()
         if self._nea_timer > 0:
             arcade.draw_text(
@@ -538,6 +738,9 @@ class GameView(arcade.View):
         if self.game_over:
             return
 
+        if not self.dying:
+            self.run_time += delta_time
+
         self.cloud(delta_time)
 
         # Таймер тумана
@@ -551,8 +754,10 @@ class GameView(arcade.View):
             for fire in list(self.hp_fire_list):
                 fire.update_animation(delta_time)
             if len(self.hp_fire_list) == 0:
-                self.game_over = True
                 self.dying = False
+                self.game_over = True
+                game_over_view = Game_over(self)
+                self.window.show_view(game_over_view)
             return
 
         self.player.update(delta_time)
@@ -586,14 +791,10 @@ class GameView(arcade.View):
                     self.dying = True
                     self.db.save_result(self.difficulty_name, self.score, self.player_body.hp)
                     self.last_result = self.db.get_result(self.difficulty_name)
+                    self.window.show_view(Game_over(self))
                 break
 
     def on_key_press(self, symbol, modifiers):
-        if self.game_over:
-            if symbol == arcade.key.R:
-                self.setup()
-            return
-
         if symbol in (arcade.key.SPACE, arcade.key.ESCAPE):
             setting_view = SettingView(self)
             self.window.show_view(setting_view)
